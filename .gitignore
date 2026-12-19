@@ -1,0 +1,44 @@
+# Python bytecode, virtual environments, and test/cache artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables and secrets
+.env
+.env.local
+.env.*.local
+
+# Local databases, vector stores, and uploaded personal files
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.sqlite
+data/*.sqlite3
+!data/.gitkeep
+
+uploads/**
+!uploads/
+!uploads/.gitkeep
+
+chroma_db/**
+!chroma_db/
+!chroma_db/.gitkeep
+
+# Temporary files, logs, and OS/IDE metadata
+*.tmp
+*.bak
+*.log
+.DS_Store
+.vscode/
+.idea/
+
+# Next.js Neural Space build artifacts and dependencies
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
