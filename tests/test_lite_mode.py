@@ -255,6 +255,10 @@ def test_api_health_and_settings_report_gemini_backend(tmp_path, monkeypatch):
     assert health.status_code == 200
     assert health.json()["embedding_backend"] == "gemini"
 
+    root = client.get("/")
+    assert root.status_code == 200
+    assert "RecallMe AI" in root.text
+
     settings = client.get("/api/v1/settings")
     assert settings.status_code == 200
     assert settings.json()["embedding_backend"] == "gemini"

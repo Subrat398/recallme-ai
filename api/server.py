@@ -13,6 +13,7 @@ import uuid
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from database.db import init_db
@@ -337,6 +338,42 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def root_status_page() -> str:
+        frontend_url = os.getenv("FRONTEND_URL", "https://recallme-neural-space.onrender.com").strip()
+        backend = get_active_embedding_backend()
+        return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>RecallMe AI – Neural Space API</title>
+  <style>
+    body {{ background:#080B12; color:#F4F5FA; font-family:Inter,system-ui,-apple-system,sans-serif; margin:0; display:grid; place-items:center; min-height:100vh; padding:24px; }}
+    .card {{ max-width:560px; width:100%; background:#101625; border:1px solid #1E293B; border-radius:16px; padding:28px; box-shadow:0 20px 60px rgba(0,0,0,0.45); }}
+    .badge {{ display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; background:rgba(85,214,232,0.14); color:#55D6E8; margin-bottom:14px; }}
+    h1 {{ margin:0 0 8px; font-size:24px; font-weight:600; }}
+    p {{ color:#9CA3B8; line-height:1.6; margin:0 0 20px; }}
+    .links {{ display:flex; flex-wrap:wrap; gap:10px; }}
+    a {{ text-decoration:none; padding:10px 14px; border-radius:10px; font-size:14px; font-weight:500; }}
+    .primary {{ background:#9B7BFF; color:#080B12; }}
+    .secondary {{ background:#151C2C; color:#F4F5FA; border:1px solid #263147; }}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">API Online • {backend} embeddings</span>
+    <h1>RecallMe AI – Neural Space API</h1>
+    <p>This service hosts the FastAPI backend for RecallMe AI. Open the Neural Space web interface or inspect API endpoints below.</p>
+    <div class="links">
+      <a class="primary" href="{frontend_url}">Open Neural Space UI</a>
+      <a class="secondary" href="/docs">API Docs</a>
+      <a class="secondary" href="/api/v1/health">Health JSON</a>
+    </div>
+  </main>
+</body>
+</html>"""
 
     @application.get("/api/v1/health")
     def health() -> dict[str, Any]:
