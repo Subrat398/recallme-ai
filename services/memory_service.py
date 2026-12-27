@@ -12,6 +12,7 @@ from database.db import get_connection
 from database.models import Memory
 from services.embedding_service import (
     delete_memory_embeddings,
+    get_active_embedding_backend,
     get_indexed_memory_ids,
     index_memory,
     semantic_search,
@@ -71,9 +72,11 @@ def _delete_memory_fts(conn: sqlite3.Connection, memory_id: int) -> None:
 def _should_sync_vectors(
     sync_vector: bool, db_path: Path | None, chroma_dir: Path | None
 ) -> bool:
-    """Sync to ChromaDB unless using an isolated test db_path without a test chroma_dir."""
+    """Sync vectors unless an isolated local test db_path lacks an isolated chroma_dir."""
     if not sync_vector:
         return False
+    if get_active_embedding_backend() == "gemini":
+        return True
     if chroma_dir is not None:
         return True
     return db_path is None
@@ -335,9 +338,9 @@ def create_memory(
 
     if _should_sync_vectors(sync_vector, db_path, chroma_dir):
         try:
-            index_memory(created, chroma_dir=chroma_dir)
+            index_memory(created, chroma_dir=chroma_dir, db_path=db_path, api_key=api_key)
         except Exception as exc:
-            logger.warning("Failed to index memory #%s in ChromaDB: %s", created.id, exc)
+            logger.warning("Failed to index memory #%s in vector store: %s", created.id, exc)
 
     should_connect = (
         (should_enrich and config.CONNECTIONS_ENABLED)
@@ -639,9 +642,9 @@ def update_memory(
     updated = get_memory_by_id(memory_id, db_path=db_path)
     if updated is not None and _should_sync_vectors(sync_vector, db_path, chroma_dir):
         try:
-            index_memory(updated, chroma_dir=chroma_dir)
+            index_memory(updated, chroma_dir=chroma_dir, db_path=db_path, api_key=api_key)
         except Exception as exc:
-            logger.warning("Failed to re-index memory #%s in ChromaDB: %s", memory_id, exc)
+            logger.warning("Failed to re-index memory #%s in vector store: %s", memory_id, exc)
 
     should_refresh_rel = (
         (config.CONNECTIONS_ENABLED and (llm_client is not None or db_path is None))
@@ -742,7 +745,7 @@ def delete_memory(
 
     if _should_sync_vectors(sync_vector, db_path, chroma_dir):
         try:
-            delete_memory_embeddings(memory_id, chroma_dir=chroma_dir)
+            delete_memory_embeddings(memory_id, chroma_dir=chroma_dir, db_path=db_path)
         except Exception as exc:
             logger.warning("Failed to delete vectors for memory #%s: %s", memory_id, exc)
 
@@ -913,7 +916,7 @@ def sync_sqlite_to_vector_store(
         rows = conn.execute("SELECT id FROM memories").fetchall()
     sqlite_ids = [int(row["id"]) for row in rows]
 
-    indexed_ids = get_indexed_memory_ids(chroma_dir)
+    indexed_ids = get_indexed_memory_ids(chroma_dir, db_path=db_path)
     missing_ids = [mid for mid in sqlite_ids if mid not in indexed_ids]
     if not missing_ids:
         return {
@@ -927,7 +930,7 @@ def sync_sqlite_to_vector_store(
     for mid in missing_ids:
         mem = get_memory_by_id(mid, db_path=db_path)
         if mem is not None:
-            chunks_added += index_memory(mem, chroma_dir=chroma_dir)
+            chunks_added += index_memory(mem, chroma_dir=chroma_dir, db_path=db_path)
             newly_indexed += 1
 
     return {
@@ -1026,7 +1029,7 @@ def backfill_smart_metadata(
         refreshed = get_memory_by_id(mem.id, db_path=db_path)
         if refreshed is not None and _should_sync_vectors(sync_vector, db_path, chroma_dir):
             try:
-                index_memory(refreshed, chroma_dir=chroma_dir)
+                index_memory(refreshed, chroma_dir=chroma_dir, db_path=db_path, api_key=api_key)
             except Exception as exc:
                 logger.warning("Failed to re-index memory #%s during backfill: %s", mem.id, exc)
 
@@ -1080,6 +1083,7 @@ def search_memories_semantic(
         source_type=source_type,
         min_score=min_score,
         chroma_dir=chroma_dir,
+        db_path=db_path,
     )
 
     results: list[dict[str, Any]] = []

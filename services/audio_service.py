@@ -159,7 +159,12 @@ def transcribe_voice_recording(
 @lru_cache(maxsize=2)
 def get_whisper_model(model_name: str = config.WHISPER_MODEL) -> Any:
     """Load and cache the local OpenAI Whisper model."""
-    import whisper
+    try:
+        import whisper
+    except ImportError as exc:
+        raise RuntimeError(
+            "Local Whisper audio transcription is unavailable in lightweight cloud mode."
+        ) from exc
 
     _ensure_ffmpeg_on_path()
     return whisper.load_model(model_name)

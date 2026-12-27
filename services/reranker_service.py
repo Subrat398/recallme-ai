@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import importlib.util
 import inspect
 import logging
 import math
@@ -212,6 +213,21 @@ def rerank_candidates_with_meta(
         return [], meta
 
     started = time.perf_counter()
+    if reranker_model is None and (
+        config.RECALLME_LITE_MODE
+        or importlib.util.find_spec("sentence_transformers") is None
+    ):
+        meta["fallback_used"] = True
+        fallback_items: list[dict[str, Any]] = []
+        for item in valid_candidates[:resolved_top_k]:
+            cloned = dict(item)
+            cloned["retrieval_sources"] = list(item.get("retrieval_sources") or [])
+            cloned["rerank_score"] = None
+            cloned["reranked"] = False
+            fallback_items.append(cloned)
+        meta["kept_count"] = len(fallback_items)
+        return fallback_items, meta
+
     try:
         model = reranker_model if reranker_model is not None else get_reranker_model(model_name=model_name)
         scores = _predict_scores(model, pairs, batch_size=resolved_batch_size)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -18,6 +19,8 @@ from services.memory_service import (
 from services.reranker_service import rerank_candidates
 from utils import config
 from utils.helpers import clean_whitespace
+
+logger = logging.getLogger(__name__)
 
 # Common conversational filler words stripped from FTS5 OR queries unless all tokens are filler
 _FTS_STOPWORDS: frozenset[str] = frozenset(
@@ -350,16 +353,23 @@ def hybrid_search(
     keyword_hits: list[dict[str, Any]] = []
 
     if mode in ("hybrid", "semantic"):
-        # Only try semantic search if query contains searchable text
-        sync_sqlite_to_vector_store(db_path=db_path, chroma_dir=chroma_dir)
-        semantic_hits = semantic_search(
-            query=cleaned_query,
-            top_k=sem_k,
-            category=category,
-            source_type=source_type,
-            min_score=min_semantic_score,
-            chroma_dir=chroma_dir,
-        )
+        # Only try semantic search if query contains searchable text; in hybrid mode, degrade safely to FTS5 if vector search errors
+        try:
+            sync_sqlite_to_vector_store(db_path=db_path, chroma_dir=chroma_dir)
+            semantic_hits = semantic_search(
+                query=cleaned_query,
+                top_k=sem_k,
+                category=category,
+                source_type=source_type,
+                min_score=min_semantic_score,
+                chroma_dir=chroma_dir,
+                db_path=db_path,
+            )
+        except Exception as exc:
+            if mode == "semantic":
+                raise
+            logger.warning("Semantic retrieval failed in hybrid mode; using FTS5 keyword hits: %s", exc)
+            semantic_hits = []
 
     if mode in ("hybrid", "keyword"):
         keyword_hits = keyword_search(

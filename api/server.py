@@ -44,7 +44,11 @@ from services.duplicate_service import (
     get_merge_history,
     merge_memories,
 )
-from services.embedding_service import get_vector_store_stats, rebuild_vector_index
+from services.embedding_service import (
+    get_active_embedding_backend,
+    get_vector_store_stats,
+    rebuild_vector_index,
+)
 from services.evidence_service import EvidenceAssessment
 from services.insights_service import get_personal_insights
 from services.knowledge_graph_service import build_knowledge_graph, get_node_details
@@ -314,12 +318,20 @@ def create_app(
     application.state.uploads_dir = uploads_dir
     application.state.llm_client = llm_client
 
+    extra_origins = [
+        o.strip()
+        for o in os.getenv("CORS_ORIGINS", "").split(",")
+        if o.strip()
+    ]
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[
             "http://localhost:3000",
+            "http://localhost:3001",
             "http://127.0.0.1:3000",
+            "http://127.0.0.1:3001",
             "http://localhost:8501",
+            *extra_origins,
         ],
         allow_credentials=True,
         allow_methods=["*"],
@@ -334,6 +346,8 @@ def create_app(
             "status": "ok",
             "product": config.APP_NAME,
             "total_memories": stats["total_memories"],
+            "embedding_backend": get_active_embedding_backend(),
+            "lite_mode": config.RECALLME_LITE_MODE,
         }
 
     @application.get("/api/v1/dashboard")
@@ -1034,12 +1048,13 @@ def create_app(
     def settings_endpoint() -> dict[str, Any]:
         d_path, c_dir, _ = _store_paths(application)
         sql_stats = get_memory_stats(db_path=d_path)
-        vec_stats = get_vector_store_stats(chroma_dir=c_dir)
+        vec_stats = get_vector_store_stats(chroma_dir=c_dir, db_path=d_path)
         active_model = os.getenv("GEMINI_MODEL", "").strip() or config.GEMINI_MODEL
         return {
             "product": config.APP_NAME,
             "provider": config.LLM_PROVIDER,
             "active_model": active_model,
+            "embedding_backend": get_active_embedding_backend(),
             "env_detected": config.ENV_FILE_PATH.exists(),
             "gemini_configured": config.is_gemini_configured(),
             "voice_enabled": config.VOICE_ENABLED,
@@ -1060,7 +1075,11 @@ def create_app(
     @application.post("/api/v1/settings/rebuild-index")
     def settings_rebuild_index() -> dict[str, int]:
         d_path, c_dir, _ = _store_paths(application)
-        chunks = rebuild_vector_index(list_memories(db_path=d_path), chroma_dir=c_dir)
+        chunks = rebuild_vector_index(
+            list_memories(db_path=d_path),
+            chroma_dir=c_dir,
+            db_path=d_path,
+        )
         return {"chunks_indexed": chunks}
 
     @application.post("/api/v1/settings/backfill-smart")

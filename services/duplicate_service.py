@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 import logging
+import math
 from pathlib import Path
 import re
 from typing import Any, Callable
-
-import numpy as np
 
 from database.db import get_connection
 from database.models import Memory, MemoryMergeRecord
@@ -227,8 +226,15 @@ def check_duplicate_memory(
         is_exact = mid in exact_ids
         sem_score = hit.get("semantic_score")
         if sem_score is None and is_exact:
-            vecs = generate_embeddings([search_query, build_memory_index_text(mem)])
-            sem_score = float(np.dot(vecs[0], vecs[1])) if len(vecs) == 2 else 1.0
+            try:
+                vecs = generate_embeddings([search_query, build_memory_index_text(mem)])
+                if len(vecs) == 2 and len(vecs[0]) == len(vecs[1]):
+                    dot = sum(float(a) * float(b) for a, b in zip(vecs[0], vecs[1]))
+                    sem_score = float(max(0.0, min(1.0, dot))) if math.isfinite(dot) else 1.0
+                else:
+                    sem_score = 1.0
+            except Exception:
+                sem_score = 1.0
 
         rr_score = hit.get("rerank_score")
         level, reason = classify_duplicate_level(
@@ -468,9 +474,9 @@ def merge_memories(
 
     if _should_sync_vectors(sync_vector, db_path, chroma_dir):
         try:
-            index_memory(updated, chroma_dir=chroma_dir)
+            index_memory(updated, chroma_dir=chroma_dir, db_path=db_path, api_key=api_key)
         except Exception as exc:
-            logger.warning("Failed to re-index merged memory #%s in ChromaDB: %s", updated.id, exc)
+            logger.warning("Failed to re-index merged memory #%s in vector store: %s", updated.id, exc)
 
     cleanup_staged_upload(staged_upload_path)
     logger.info("Merged update into memory #%s (merge_record_id=%s)", updated.id, merge_record_id)

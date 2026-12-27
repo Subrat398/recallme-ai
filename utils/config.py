@@ -213,6 +213,19 @@ EVIDENCE_LOW_CONFIDENCE_THRESHOLD: float = _safe_float_env(
 )
 KNOWLEDGE_GRAPH_ENABLED: bool = _safe_bool_env("KNOWLEDGE_GRAPH_ENABLED", True)
 
+# Lightweight Cloud Deployment Mode (fits <= 512 MB RAM without local PyTorch/Chroma/Whisper)
+RECALLME_LITE_MODE: bool = _safe_bool_env("RECALLME_LITE_MODE", False)
+EMBEDDING_PROVIDER: str = (
+    os.getenv("EMBEDDING_PROVIDER", "auto").strip().lower() or "auto"
+)
+GEMINI_EMBEDDING_MODEL: str = (
+    os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip()
+    or "gemini-embedding-001"
+)
+GEMINI_EMBEDDING_DIM: int = min(
+    3072, _safe_int_env("GEMINI_EMBEDDING_DIM", 384, min_value=64)
+)
+
 GRAPH_NODE_TYPES: tuple[str, ...] = (
     "memory",
     "person",

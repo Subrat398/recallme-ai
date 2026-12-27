@@ -264,6 +264,23 @@ def init_db(db_path: Path | None = None) -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS memory_vectors (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                memory_id INTEGER NOT NULL,
+                chunk_index INTEGER NOT NULL,
+                chunk_text TEXT NOT NULL,
+                embedding_json TEXT NOT NULL,
+                model_name TEXT NOT NULL DEFAULT 'gemini-embedding-001',
+                category TEXT NOT NULL DEFAULT '',
+                source_type TEXT NOT NULL DEFAULT 'text',
+                title TEXT NOT NULL DEFAULT '',
+                person TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT '',
+                UNIQUE (memory_id, chunk_index),
+                FOREIGN KEY (memory_id) REFERENCES memories(id) ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_memories_created_at ON memories(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_memories_category ON memories(category);
             CREATE INDEX IF NOT EXISTS idx_memories_source_type ON memories(source_type);
@@ -285,6 +302,7 @@ def init_db(db_path: Path | None = None) -> None:
             CREATE INDEX IF NOT EXISTS idx_kg_edges_type ON knowledge_graph_edges(edge_type);
             CREATE INDEX IF NOT EXISTS idx_kg_edges_memory ON knowledge_graph_edges(source_memory_id);
             CREATE INDEX IF NOT EXISTS idx_conversations_updated_at ON conversations(updated_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_memory_vectors_memory_id ON memory_vectors(memory_id);
             """
         )
 
